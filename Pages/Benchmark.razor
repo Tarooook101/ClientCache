@@ -1,0 +1,250 @@
+﻿@page "/benchmark"
+@using ClientCache.Models
+@using ClientCache.Services
+@inject IBenchmarkEngine BenchmarkEngine
+@implements IDisposable
+
+<PageTitle>Speed Benchmark — Client Cache</PageTitle>
+
+<div class="page-header animate-in">
+    <h1 class="page-title">⚡ <span class="gradient-text">Speed Benchmark</span></h1>
+    <p class="page-subtitle">
+        Measure Write and Read performance with First Factor (cold) and Second Factor (warm) timing for all 6 cache mechanisms.
+    </p>
+</div>
+
+<div class="controls-bar">
+    <div class="control-group">
+        <label class="control-label">Payload Size</label>
+        <div style="display:flex; align-items:center; gap:12px;">
+            <input type="range" min="6" max="16" @bind="PayloadSizeExponent" @bind:event="oninput" />
+            <span class="control-value">@FormatBytes(Config.PayloadSizeBytes)</span>
+        </div>
+    </div>
+    <div class="control-group">
+        <label class="control-label">Iterations</label>
+        <input type="number" min="10" max="1000" step="10" @bind="Config.Iterations" />
+    </div>
+
+    <div class="control-group">
+        <label class="control-label">Storage Inspector</label>
+        <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+            <input type="checkbox" @bind="Config.PauseBeforeClear" style="width:16px;height:16px;" />
+            <span style="font-size:13px; color:var(--text-secondary);">
+                Pause before Clear to inspect storage
+            </span>
+        </label>
+    </div>
+
+    <div style="flex:1;"></div>
+    <button class="btn btn-primary" @onclick="RunBenchmark" disabled="@IsRunning" id="btn-run-benchmark">
+        @if (IsRunning)
+        {
+            <span>⏳ Running...</span>
+        }
+        else
+        {
+            <span>🚀 Run Benchmark</span>
+        }
+    </button>
+    @if (Results.Count > 0)
+    {
+        <button class="btn btn-secondary" @onclick="ClearResults" disabled="@IsRunning">
+            🗑️ Clear
+        </button>
+    }
+</div>
+
+@if (!string.IsNullOrEmpty(StatusMessage))
+{
+    <div class="status-bar">
+        @if (IsRunning)
+        {
+            <div class="spinner"></div>
+        }
+        <span class="status-text">@StatusMessage</span>
+    </div>
+}
+
+@if (ShowInspectorModal)
+{
+    <div class="inspector-overlay" @onclick="HandleContinue">
+        <div class="inspector-modal" @onclick:stopPropagation>
+            <div class="inspector-header">
+                <span>
+                    @CacheMethodInfo.GetIcon(InspectorMethod)
+                    @CacheMethodInfo.GetDisplayName(InspectorMethod) — Storage Snapshot
+                </span>
+                <span class="inspector-hint">
+                    💡 Open DevTools → Application → Storage to see the full data
+                </span>
+            </div>
+
+            @if (InspectorSnapshot.Count == 0)
+            {
+                <p style="color:var(--text-secondary); padding:16px;">
+                    @(InspectorMethod == CacheMethod.MemoryCache
+                                ? "Memory Cache lives in WASM RAM — not visible in DevTools Application tab."
+                                : "No entries found with prefix 'bench_'. Data may be in a different namespace.")
+        </p>
+                }
+            else
+            {
+                <div class="inspector-table-wrapper">
+                    <table class="results-table">
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>Key</th>
+                                <th>Value Preview</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @{
+                                int idx = 0;
+                            }
+                            @foreach (var kv in InspectorSnapshot.Take(20))
+                            {
+                                <tr>
+                                    <td style="color:var(--text-muted);">@(++idx)</td>
+                                    <td style="font-family:var(--font-mono); font-size:12px;">@kv.Key</td>
+                                    <td style="font-family:var(--font-mono); font-size:11px; color:var(--text-secondary);">@kv.Value</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    @if (InspectorSnapshot.Count > 20)
+                    {
+                        <p style="text-align:center; color:var(--text-muted); padding:8px; font-size:13px;">
+                            … and @(InspectorSnapshot.Count - 20) more entries
+                        </p>
+                    }
+                </div>
+                <p style="color:var(--text-muted); font-size:13px; padding:8px 16px;">
+                    Total: @InspectorSnapshot.Count entries written
+                </p>
+            }
+
+            <div style="padding:16px; display:flex; justify-content:flex-end;">
+                <button class="btn btn-primary" @onclick="HandleContinue">
+                    ▶️ Continue Benchmark
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (Results.Count > 0)
+{
+    <h2 class="section-title">📊 Results</h2>
+    <div class="results-table-wrapper" style="margin-bottom: 32px;">
+        <table class="results-table" id="results-table">
+            <thead>
+                <tr>
+                    <th>Cache Method</th>
+                    <th>Type</th>
+                    <th>Operation</th>
+                    <th>1st Factor (Cold)</th>
+                    <th>2nd Factor (Warm)</th>
+                    <th>Overhead</th>
+                    <th>Visual</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var result in Results)
+                {
+                    var color = CacheMethodInfo.GetAccentColor(result.Method);
+                    var icon = CacheMethodInfo.GetIcon(result.Method);
+                    var maxTime = GetMaxTime();
+                    var barWidth = maxTime > 0 ? (result.FirstFactorMs / maxTime * 100) : 0;
+                    <tr>
+                        <td>
+                            <div class="method-cell">
+                                <span class="method-icon">@icon</span>
+                                <span>@CacheMethodInfo.GetDisplayName(result.Method)</span>
+                            </div>
+                        </td>
+                        <td>
+                            <span class="type-badge" style="color: @color; border: 1px solid @(color)33;">
+                                @CacheMethodInfo.GetTypeLabel(result.Method)
+                            </span>
+                        </td>
+                        <td style="font-weight:600;">@result.Operation</td>
+                        <td>
+                            <span class="time-value">@result.FirstFactorMs.ToString("F4")</span>
+                            <span class="time-unit">ms</span>
+                        </td>
+                        <td>
+                            <span class="time-value">@result.SecondFactorMs.ToString("F4")</span>
+                            <span class="time-unit">ms</span>
+                        </td>
+                        <td>
+                            <span class="time-value" style="color: @GetOverheadColor(result.OverheadRatio);">
+                                @(result.OverheadRatio.ToString("F2"))x
+                            </span>
+                        </td>
+                        <td>
+                            <div class="speed-bar-container">
+                                <div class="speed-bar">
+                                    <div class="speed-bar-fill" style="width:@(barWidth.ToString("F1"))%; background: @color;"></div>
+                                </div>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <h2 class="section-title">🏆 Summary</h2>
+    <div class="card-grid">
+        @{
+            var fastest = GetFastestMethod("Write");
+        }
+        @if (fastest != null)
+        {
+            <div class="card" style="--card-accent: linear-gradient(90deg, #10b981, transparent);">
+                <div style="font-size:24px; margin-bottom:8px;">🥇</div>
+                <div style="font-size:14px; font-weight:700; margin-bottom:4px;">Fastest Write</div>
+                <div style="font-size:20px; font-weight:800; color:#10b981;">
+                    @CacheMethodInfo.GetDisplayName(fastest.Method)
+                </div>
+                <div style="font-family:var(--font-mono); font-size:13px; color:var(--text-secondary); margin-top:4px;">
+                    @fastest.SecondFactorMs.ToString("F4") ms (warm)
+                </div>
+            </div>
+        }
+        @{
+            var fastestRead = GetFastestMethod("Read");
+        }
+        @if (fastestRead != null)
+        {
+            <div class="card" style="--card-accent: linear-gradient(90deg, #3b82f6, transparent);">
+                <div style="font-size:24px; margin-bottom:8px;">🥇</div>
+                <div style="font-size:14px; font-weight:700; margin-bottom:4px;">Fastest Read</div>
+                <div style="font-size:20px; font-weight:800; color:#3b82f6;">
+                    @CacheMethodInfo.GetDisplayName(fastestRead.Method)
+                </div>
+                <div style="font-family:var(--font-mono); font-size:13px; color:var(--text-secondary); margin-top:4px;">
+                    @fastestRead.SecondFactorMs.ToString("F4") ms (warm)
+                </div>
+            </div>
+        }
+        @{
+            var highestOverhead = GetHighestOverhead();
+        }
+        @if (highestOverhead != null)
+        {
+            <div class="card" style="--card-accent: linear-gradient(90deg, #f59e0b, transparent);">
+                <div style="font-size:24px; margin-bottom:8px;">⚠️</div>
+                <div style="font-size:14px; font-weight:700; margin-bottom:4px;">Highest Cold-Start Overhead</div>
+                <div style="font-size:20px; font-weight:800; color:#f59e0b;">
+                    @CacheMethodInfo.GetDisplayName(highestOverhead.Method)
+                </div>
+                <div style="font-family:var(--font-mono); font-size:13px; color:var(--text-secondary); margin-top:4px;">
+                    @highestOverhead.OverheadRatio.ToString("F2")x slower on first access
+                </div>
+            </div>
+        }
+    </div>
+}

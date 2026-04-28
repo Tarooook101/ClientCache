@@ -1,0 +1,139 @@
+﻿@page "/capacity"
+@using ClientCache.Models
+@using ClientCache.Services
+@inject IBenchmarkEngine BenchmarkEngine
+@implements IDisposable
+
+<PageTitle>Capacity Test — Client Cache</PageTitle>
+
+<div class="page-header animate-in">
+    <h1 class="page-title">📊 <span class="gradient-text">Capacity Test</span></h1>
+    <p class="page-subtitle">
+        Determine the maximum storage capacity for each caching mechanism by progressively writing larger payloads until the browser quota is exceeded.
+    </p>
+</div>
+
+<div style="margin-bottom: 24px;">
+    <button class="btn btn-primary" @onclick="RunCapacityTest" disabled="@IsRunning" id="btn-run-capacity">
+        @if (IsRunning)
+        {
+            <span>⏳ Testing...</span>
+        }
+        else
+        {
+            <span>🧪 Run Capacity Test</span>
+        }
+    </button>
+    @if (Results.Count > 0)
+    {
+        <button class="btn btn-secondary" @onclick="ClearResults" disabled="@IsRunning" style="margin-left: 12px;">
+            🗑️ Clear
+        </button>
+    }
+</div>
+
+@if (!string.IsNullOrEmpty(StatusMessage))
+{
+    <div class="status-bar">
+        @if (IsRunning)
+        {
+            <div class="spinner"></div>
+        }
+        <span class="status-text">@StatusMessage</span>
+    </div>
+}
+
+@if (Results.Count > 0)
+{
+    <h2 class="section-title">Storage Capacity Comparison</h2>
+
+    <div class="card" style="margin-bottom: 32px; padding: 28px;">
+        @foreach (var result in Results.OrderByDescending(r => r.MaxBytesStored))
+        {
+            var color = CacheMethodInfo.GetAccentColor(result.Method);
+            var icon = CacheMethodInfo.GetIcon(result.Method);
+            var maxBytes = GetMaxCapacity();
+            var logMax = maxBytes > 0 ? Math.Log2(maxBytes) : 1;
+            var logCurrent = result.MaxBytesStored > 0 ? Math.Log2(result.MaxBytesStored) : 0;
+            var barPct = logMax > 0 ? (logCurrent / logMax * 100) : 0;
+
+            <div class="capacity-row">
+                <div class="capacity-label">
+                    <span class="cap-icon">@icon</span>
+                    <span>@CacheMethodInfo.GetDisplayName(result.Method)</span>
+                </div>
+                <div class="capacity-bar-wrapper">
+                    <div class="capacity-bar">
+                        <div class="capacity-bar-fill"
+                             style="width: @(barPct.ToString("F1"))%; background: linear-gradient(90deg, @color, @(color)88);">
+                        </div>
+                    </div>
+                    <span class="capacity-value" style="color: @color;">@result.FormattedCapacity</span>
+                </div>
+            </div>
+        }
+    </div>
+
+    <h2 class="section-title">Detailed Results</h2>
+    <div class="results-table-wrapper">
+        <table class="results-table" id="capacity-table">
+            <thead>
+                <tr>
+                    <th>Cache Method</th>
+                    <th>Type</th>
+                    <th>Max Capacity</th>
+                    <th>Raw Bytes</th>
+                    <th>Quota Hit</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var result in Results.OrderByDescending(r => r.MaxBytesStored))
+                {
+                    var color = CacheMethodInfo.GetAccentColor(result.Method);
+                    var icon = CacheMethodInfo.GetIcon(result.Method);
+                    <tr>
+                        <td>
+                            <div class="method-cell">
+                                <span class="method-icon">@icon</span>
+                                <span>@CacheMethodInfo.GetDisplayName(result.Method)</span>
+                            </div>
+                        </td>
+                        <td>
+                            <span class="type-badge" style="color: @color; border: 1px solid @(color)33;">
+                                @CacheMethodInfo.GetTypeLabel(result.Method)
+                            </span>
+                        </td>
+                        <td>
+                            <span class="time-value" style="color: @color;">@result.FormattedCapacity</span>
+                        </td>
+                        <td>
+                            <span class="time-value">@result.MaxBytesStored.ToString("N0")</span>
+                            <span class="time-unit">bytes</span>
+                        </td>
+                        <td>
+                            @if (result.HitQuotaLimit)
+                            {
+                                <span style="color:#f59e0b;">⚠️ Yes</span>
+                            }
+                            else
+                            {
+                                <span style="color:#10b981;">✅ No</span>
+                            }
+                        </td>
+                        <td>
+                            @if (!string.IsNullOrEmpty(result.ErrorMessage))
+                            {
+                                <span style="color:#ef4444;">❌ @result.ErrorMessage</span>
+                            }
+                            else
+                            {
+                                <span style="color:#10b981;">✅ OK</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}

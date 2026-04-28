@@ -1,0 +1,87 @@
+﻿@page "/"
+@using ClientCache.Models
+
+<PageTitle>Client Cache Benchmark — Overview</PageTitle>
+
+<div class="hero animate-in">
+    <h1 class="hero-title">
+        Client-Side <span class="gradient-text">Cache Benchmark</span>
+    </h1>
+    <p class="hero-subtitle">
+        A comprehensive survey of all browser caching mechanisms, benchmarked for speed
+        and capacity. Evaluate First Factor vs Second Factor performance across
+        Write and Read operations.
+    </p>
+    <div class="hero-badges">
+        <span class="hero-badge"><span class="badge-dot"></span> Blazor WebAssembly</span>
+        <span class="hero-badge"><span class="badge-dot"></span> .NET 9</span>
+        <span class="hero-badge"><span class="badge-dot"></span> 6 Cache Methods</span>
+        <span class="hero-badge"><span class="badge-dot"></span> Real-Time Benchmarks</span>
+    </div>
+</div>
+
+<div class="info-grid animate-in" style="animation-delay: 0.1s;">
+    <div class="info-card">
+        <div class="info-value">6</div>
+        <div class="info-label">Cache Methods</div>
+    </div>
+    <div class="info-card">
+        <div class="info-value">4</div>
+        <div class="info-label">Metrics per Method</div>
+    </div>
+    <div class="info-card">
+        <div class="info-value">2</div>
+        <div class="info-label">Benchmark Types</div>
+    </div>
+</div>
+
+<h2 class="section-title" style="margin-bottom: 20px;">Cache Methods Overview</h2>
+
+<div class="card-grid">
+    @foreach (var method in Enum.GetValues<CacheMethod>())
+    {
+        var color = CacheMethodInfo.GetAccentColor(method);
+        <div class="card method-card" style="--method-color: @color;">
+            <div class="card-icon">@CacheMethodInfo.GetIcon(method)</div>
+            <div class="card-title">@CacheMethodInfo.GetDisplayName(method)</div>
+            <div class="card-type" style="color: @color;">@CacheMethodInfo.GetTypeLabel(method)</div>
+            <div class="card-description">@CacheMethodInfo.GetDescription(method)</div>
+        </div>
+    }
+</div>
+
+<div style="margin-top: 40px; padding: 24px; background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg);">
+    <h3 class="section-title">📐 What We Measure</h3>
+    <div class="results-table-wrapper" style="border: none;">
+        <table class="results-table">
+            <thead>
+                <tr>
+                    <th>Metric</th>
+                    <th>Description</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr style="opacity:1; animation:none;">
+                    <td><strong>Write — First Factor</strong></td>
+                    <td>Time to write data for the first time (cold write). Reveals initialization overhead.</td>
+                </tr>
+                <tr style="opacity:1; animation:none;">
+                    <td><strong>Write — Second Factor</strong></td>
+                    <td>Time to overwrite the same key (warm update). Shows pure write speed.</td>
+                </tr>
+                <tr style="opacity:1; animation:none;">
+                    <td><strong>Read — First Factor</strong></td>
+                    <td>Time to read data for the first time (cold read). May include cache misses.</td>
+                </tr>
+                <tr style="opacity:1; animation:none;">
+                    <td><strong>Read — Second Factor</strong></td>
+                    <td>Time to re-read the same data (warm read). Shows optimal read speed.</td>
+                </tr>
+                <tr style="opacity:1; animation:none;">
+                    <td><strong>Capacity</strong></td>
+                    <td>Maximum data size the mechanism can store before hitting the browser quota limit.</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
